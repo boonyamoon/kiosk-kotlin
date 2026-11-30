@@ -36,6 +36,8 @@ object NetworkModule {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
+        // A bound on the whole call, above the server's own 45 s limit for placing an order.
+        .callTimeout(60, TimeUnit.SECONDS)
         .addInterceptor(authInterceptor)
         .apply {
             if (BuildConfig.DEBUG) {
