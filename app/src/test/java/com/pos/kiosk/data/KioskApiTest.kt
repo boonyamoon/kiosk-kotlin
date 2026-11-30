@@ -12,6 +12,10 @@ import com.pos.kiosk.domain.model.StaffSession
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import com.pos.kiosk.data.repository.OrderRepositoryImpl
 import com.pos.kiosk.domain.model.OrderType
 import com.pos.kiosk.domain.model.PaymentMethod
@@ -268,6 +272,18 @@ class KioskApiTest {
         server.enqueue(MockResponse().setBody("""{"success":false,"code":"FEATURE_NOT_AVAILABLE","message":"x"}"""))
 
         assertEquals(AppResult.Failure(AppError.KioskNotEnabled), MenuRepositoryImpl(api, json).products())
+    }
+
+    @Test
+    fun `unpair still forgets the pairing when it is cancelled mid-request`() = runTest {
+        val store = mockk<KioskCredentialStore>(relaxed = true)
+        val slow = mockk<KioskApi> { coEvery { unpair() } coAnswers { awaitCancellation() } }
+        val unpair = launch { AuthRepositoryImpl(mockk(), slow, store, json).unpair() }
+        runCurrent()
+
+        unpair.cancelAndJoin()
+
+        coVerify(exactly = 1) { store.clear() }
     }
 
     @Test

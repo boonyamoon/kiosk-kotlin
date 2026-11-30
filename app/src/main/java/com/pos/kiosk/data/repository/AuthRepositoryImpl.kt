@@ -20,6 +20,8 @@ import com.pos.kiosk.domain.model.PairedTerminal
 import com.pos.kiosk.domain.model.StaffSession
 import com.pos.kiosk.domain.repository.AuthRepository
 import com.pos.kiosk.domain.repository.TokenLifetime
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import retrofit2.HttpException
 import java.io.IOException
@@ -142,8 +144,12 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun unpair() {
         // Sent first, while the token is still there to authorise it. A failure doesn't keep the kiosk paired: the
         // terminal then stays taken until pos-web frees it, or this device (its install id is kept) pairs again.
-        apiCall(json) { kioskApi.unpair() }
-        forgetPairing()
+        try {
+            apiCall(json) { kioskApi.unpair() }
+        } finally {
+            // Also when staff leave the admin menu while the request is still out.
+            withContext(NonCancellable) { forgetPairing() }
+        }
     }
 
     override suspend fun forgetPairing() = credentialStore.clear()
