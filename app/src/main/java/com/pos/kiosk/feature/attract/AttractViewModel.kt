@@ -13,6 +13,8 @@ import com.pos.kiosk.domain.repository.OrderSessionRepository
 import com.pos.kiosk.domain.usecase.PrintReceiptUseCase
 import com.pos.kiosk.domain.usecase.RefreshKioskTokenUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,6 +46,8 @@ class AttractViewModel @Inject constructor(
     /** Last touch anywhere in the app; the screensaver starts after enough of it on this screen. */
     val lastInteraction: StateFlow<Long> = idle.lastInteraction
 
+    private var refreshJob: Job? = null
+
     init {
         // Background, screensaver and banners go to disk as soon as they're known (and again when
         // pos-web changes them), so the screensaver doesn't open on a blank slide or die offline.
@@ -70,11 +74,20 @@ class AttractViewModel @Inject constructor(
     }
 
     /**
-     * Config and menu older than a few minutes are reloaded. Also called by the screensaver at the start
-     * of every loop, so a kiosk idling on its first screen for hours still picks up pos-web changes.
+     * Runs for as long as the first screen is up and resumed, so shop hours, menu and prices follow pos-web on a
+     * kiosk nobody touches. A "closed" screen has no button leading away from it, and the screensaver may be off.
      */
+    suspend fun keepFresh() {
+        while (true) {
+            refreshIfStale()
+            delay(FRESH_CHECK_MS)
+        }
+    }
+
+    /** Config and menu older than a few minutes are reloaded. Also called at the start of every screensaver loop. */
     fun refreshIfStale() {
-        viewModelScope.launch {
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
             refreshToken()
             if (menuRepository.isStale()) {
                 // Independent requests: run them side by side instead of one after another.
@@ -87,5 +100,9 @@ class AttractViewModel @Inject constructor(
 
     fun startOrder(orderType: OrderType) {
         session.setOrderType(orderType)
+    }
+
+    private companion object {
+        const val FRESH_CHECK_MS = 60_000L
     }
 }
