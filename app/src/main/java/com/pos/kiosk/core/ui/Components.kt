@@ -60,6 +60,9 @@ fun AppError.messageRes(): Int = when (this) {
     AppError.AlreadyPaid -> R.string.error_already_paid
     AppError.OrderInKitchen -> R.string.error_order_in_kitchen
     AppError.NoKioskTerminal -> R.string.setup_no_terminal
+    AppError.TerminalTaken -> R.string.error_terminal_taken
+    AppError.TerminalReserved -> R.string.error_terminal_reserved
+    AppError.AssignedElsewhere -> R.string.error_terminal_assigned
     AppError.PrinterUnavailable -> R.string.success_print_failed
     AppError.PrinterOutOfPaper -> R.string.success_print_no_paper
     AppError.InvalidPin -> R.string.admin_pin_invalid

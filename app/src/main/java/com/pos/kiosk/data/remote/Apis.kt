@@ -22,6 +22,7 @@ import com.pos.kiosk.data.remote.dto.ReceiptDto
 import com.pos.kiosk.data.remote.dto.StaffLoginRequestDto
 import com.pos.kiosk.data.remote.dto.StaffLoginResponseDto
 import com.pos.kiosk.data.remote.dto.TokenRefreshDto
+import com.pos.kiosk.data.remote.dto.UnpairDto
 import kotlinx.serialization.json.JsonObject
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -45,6 +46,7 @@ interface AuthApi {
     suspend fun kioskTerminals(
         @Header("Authorization") bearer: String,
         @Query("branch_id") branchId: String,
+        @Query("device_install_id") deviceInstallId: String,
     ): ApiEnvelope<List<KioskTerminalDto>>
 
     @POST("api/v1/kiosk/pair")
@@ -55,6 +57,10 @@ interface AuthApi {
 interface KioskApi {
     @POST("api/v1/kiosk/token/refresh")
     suspend fun refreshToken(): ApiEnvelope<TokenRefreshDto>
+
+    /** Frees this kiosk's terminal in pos-services; the kiosk token stops working afterwards. */
+    @POST("api/v1/kiosk/unpair")
+    suspend fun unpair(): ApiEnvelope<UnpairDto>
 
     @GET("api/v1/kiosk/config")
     suspend fun config(): ApiEnvelope<KioskConfigDto>

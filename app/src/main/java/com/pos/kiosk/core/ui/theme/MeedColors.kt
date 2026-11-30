@@ -13,4 +13,6 @@ object MeedColors {
     val Placeholder = Color(0xFF9CA3AF)
     val Border = Color(0xFFE5E7EB)
     val Icon = Color(0xFF4B5563)
+    /** Something to read before going ahead, e.g. that pairing will take another device's terminal. */
+    val Warning = Color(0xFFB45309)
 }

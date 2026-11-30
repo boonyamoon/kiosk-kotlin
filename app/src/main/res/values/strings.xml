@@ -33,6 +33,14 @@
     <string name="setup_choose_terminal">เลือกเครื่อง Kiosk</string>
     <string name="setup_terminal_auto">ใช้เครื่องที่ว่างอัตโนมัติ</string>
     <string name="setup_terminal_paired">ผูกกับ %1$s แล้ว</string>
+    <string name="setup_terminal_free">ว่าง</string>
+    <string name="setup_terminal_assigned">เครื่องที่กำหนดให้บัญชีนี้</string>
+    <string name="setup_terminal_this_device">ผูกกับอุปกรณ์นี้อยู่</string>
+    <string name="setup_terminal_taken">ผูกกับอุปกรณ์อื่นแล้ว</string>
+    <string name="setup_all_taken">ไม่มีเครื่องว่าง ระบบจะใช้เครื่องที่ไม่ได้ใช้งานนานที่สุด และตู้เดิมจะถูกยกเลิกการผูก</string>
+    <string name="error_terminal_taken">เครื่องนี้ถูกผูกกับอุปกรณ์อื่นแล้ว กรุณาเลือกอีกครั้ง</string>
+    <string name="error_terminal_reserved">เครื่องนี้ถูกกำหนดให้บัญชีอื่น</string>
+    <string name="error_terminal_assigned">บัญชีนี้ถูกกำหนดให้ใช้เครื่องอื่น</string>
     <string name="setup_device_name">ชื่อเครื่องนี้</string>
     <string name="setup_pair">ผูกเครื่อง</string>
     <string name="setup_no_terminal">สาขานี้ยังไม่มีเครื่อง Kiosk ว่าง กรุณาสร้างเครื่องประเภท KIOSK ในหลังร้านก่อน</string>

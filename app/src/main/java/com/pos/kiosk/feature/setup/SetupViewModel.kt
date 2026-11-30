@@ -46,6 +46,10 @@ data class SetupUiState(
 ) {
     val canLogin: Boolean get() = email.contains('@') && password.isNotEmpty() && !loading
     val canPair: Boolean get() = selectedBranch != null && deviceName.isNotBlank() && !loading
+    /** A terminal reserved for this account is the only one on offer, so there is nothing for the server to pick. */
+    val hasReservedTerminal: Boolean get() = terminals.any { it.assignedToMe }
+    /** Every terminal on offer is another device's: "automatic" takes the one idle the longest from its device. */
+    val takesOver: Boolean get() = terminals.isNotEmpty() && terminals.none { it.isAvailable }
 }
 
 sealed interface SetupEvent {
@@ -59,6 +63,8 @@ sealed interface SetupEvent {
     data object Pair : SetupEvent
     data object Back : SetupEvent
     data object SignOut : SetupEvent
+    /** The setup screen came on, for the first time or again after an unpair. */
+    data object Shown : SetupEvent
 }
 
 sealed interface SetupEffect {
@@ -94,6 +100,7 @@ class SetupViewModel @Inject constructor(
             SetupEvent.Pair -> pair()
             SetupEvent.Back -> back()
             SetupEvent.SignOut -> signOut()
+            SetupEvent.Shown -> startOverIfFinished()
         }
     }
 
@@ -136,23 +143,54 @@ class SetupViewModel @Inject constructor(
         val staffSession = staff ?: return@launchLoading backToLogin()
         when (val terminals = auth.kioskTerminals(staffSession, branch.id)) {
             is AppResult.Failure -> _state.update { it.copy(error = terminals.error) }
-            is AppResult.Success -> _state.update {
-                it.copy(step = SetupStep.TERMINAL, terminals = terminals.data, selectedTerminalId = null)
-            }
+            is AppResult.Success -> _state.update { it.copy(step = SetupStep.TERMINAL).offering(terminals.data) }
         }
     }
+
+    /** A reserved terminal is picked already; otherwise the choice starts at "automatic". */
+    private fun SetupUiState.offering(terminals: List<KioskTerminalOption>) =
+        copy(terminals = terminals, selectedTerminalId = terminals.firstOrNull { it.assignedToMe }?.id)
 
     private fun pair() = launchLoading {
         val current = _state.value
         val staffSession = staff ?: return@launchLoading backToLogin()
         val branch = current.selectedBranch ?: return@launchLoading
-        when (val result = auth.pair(staffSession, branch.id, current.selectedTerminalId, current.deviceName)) {
-            is AppResult.Failure -> _state.update { it.copy(error = result.error) }
+        // Another device's terminal is only asked for when the screen has said that is what pairing will do.
+        val takeOver = current.selectedTerminalId == null && current.takesOver
+        when (val result = auth.pair(staffSession, branch.id, current.selectedTerminalId, current.deviceName, takeOver)) {
+            is AppResult.Failure -> {
+                _state.update { it.copy(error = result.error) }
+                if (result.error.meansTerminalsChanged()) reloadTerminals(staffSession, branch.id, takeOver)
+            }
             is AppResult.Success -> {
                 staff = null
                 _effects.send(SetupEffect.Paired)
             }
         }
+    }
+
+    private fun AppError.meansTerminalsChanged() =
+        this == AppError.NoKioskTerminal || this == AppError.TerminalTaken ||
+            this == AppError.TerminalReserved || this == AppError.AssignedElsewhere
+
+    /** The list on screen no longer matches the server: show it as it is now, along with why pairing failed. */
+    private suspend fun reloadTerminals(staffSession: StaffSession, branchId: String, askedToTakeOver: Boolean) {
+        val fresh = (auth.kioskTerminals(staffSession, branchId) as? AppResult.Success)?.data ?: return
+        _state.update {
+            val next = it.offering(fresh)
+            // The last free terminal went meanwhile: the screen now warns what pairing again will do, which says
+            // more than "no terminal available".
+            if (it.error == AppError.NoKioskTerminal && !askedToTakeOver && next.takesOver) next.copy(error = null) else next
+        }
+    }
+
+    /**
+     * This ViewModel outlives a pairing. Coming back to setup (unpaired, or the terminal was taken) must not show
+     * the branch and terminals of last time: the staff token they came with is gone.
+     */
+    private fun startOverIfFinished() {
+        val step = _state.value.step
+        if (staff == null && (step == SetupStep.BRANCH || step == SetupStep.TERMINAL)) _state.value = SetupUiState()
     }
 
     private fun back() {

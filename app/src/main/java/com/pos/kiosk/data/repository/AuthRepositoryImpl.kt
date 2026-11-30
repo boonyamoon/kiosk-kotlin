@@ -66,19 +66,34 @@ class AuthRepositoryImpl @Inject constructor(
         }
 
     override suspend fun kioskTerminals(staff: StaffSession, branchId: String): AppResult<List<KioskTerminalOption>> =
-        apiCall(json) { authApi.kioskTerminals(staff.bearer(), branchId) }.map { terminals ->
+        apiCall(json) { authApi.kioskTerminals(staff.bearer(), branchId, credentialStore.deviceInstallId()) }.map { terminals ->
             terminals.map {
-                KioskTerminalOption(id = it.terminalId, code = it.terminalCode, name = it.terminalName, isPaired = it.isPaired, pairedDeviceName = it.deviceName)
+                KioskTerminalOption(
+                    id = it.terminalId,
+                    code = it.terminalCode,
+                    name = it.terminalName,
+                    isPaired = it.isPaired,
+                    pairedDeviceName = it.deviceName,
+                    assignedToMe = it.assignedToMe,
+                    isThisDevice = it.isThisDevice,
+                )
             }
         }
 
-    override suspend fun pair(staff: StaffSession, branchId: String, terminalId: String?, deviceName: String): AppResult<PairedTerminal> {
+    override suspend fun pair(
+        staff: StaffSession,
+        branchId: String,
+        terminalId: String?,
+        deviceName: String,
+        allowTakeover: Boolean,
+    ): AppResult<PairedTerminal> {
         val request = PairRequestDto(
             branchId = branchId,
             deviceInstallId = credentialStore.deviceInstallId(),
             deviceName = deviceName.trim(),
             appVersion = BuildConfig.VERSION_NAME,
             terminalId = terminalId,
+            allowTakeover = allowTakeover,
         )
         val result = apiCall(json) { authApi.pair(staff.bearer(), request) }
         if (result !is AppResult.Success) return result as AppResult.Failure
@@ -118,6 +133,13 @@ class AuthRepositoryImpl @Inject constructor(
                 ),
             )
         }
+    }
+
+    override suspend fun unpair() {
+        // Sent first, while the token is still there to authorise it. A failure doesn't keep the kiosk paired: the
+        // terminal then stays taken until pos-web frees it, or this device (its install id is kept) pairs again.
+        apiCall(json) { kioskApi.unpair() }
+        forgetPairing()
     }
 
     override suspend fun forgetPairing() = credentialStore.clear()

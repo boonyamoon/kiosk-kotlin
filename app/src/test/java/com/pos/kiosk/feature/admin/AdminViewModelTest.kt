@@ -23,6 +23,7 @@ import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -232,5 +233,16 @@ class AdminViewModelTest {
         viewModel.onEvent(AdminEvent.UsbPaperChosen(384))
 
         coVerify(exactly = 0) { printReceipt.setUsbPaperWidth(any()) }
+    }
+
+    @Test
+    fun `unpairing frees the terminal on the server, then leaves for setup`() = runTest {
+        coEvery { auth.unpair() } just Runs
+        val viewModel = unlockedViewModel()
+
+        viewModel.onEvent(AdminEvent.Unpair)
+
+        coVerify(exactly = 1) { auth.unpair() }
+        assertEquals(AdminEffect.Unpaired, viewModel.effects.first())
     }
 }

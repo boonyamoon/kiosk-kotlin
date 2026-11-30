@@ -4,6 +4,8 @@ import com.pos.kiosk.core.common.AppError
 import com.pos.kiosk.core.common.AppResult
 import com.pos.kiosk.domain.model.KioskAccess
 import com.pos.kiosk.domain.model.KioskBranch
+import com.pos.kiosk.domain.model.KioskTerminalOption
+import com.pos.kiosk.domain.model.PairedTerminal
 import com.pos.kiosk.domain.model.StaffSession
 import com.pos.kiosk.domain.repository.AuthRepository
 import io.mockk.coEvery
@@ -18,6 +20,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -147,6 +150,128 @@ class SetupViewModelTest {
         assertEquals(SetupStep.LOGIN, viewModel.state.value.step)
         assertEquals("nobody@meedee.co", viewModel.state.value.email)
         assertEquals("", viewModel.state.value.password)
+    }
+
+    private val staff = StaffSession("staff-token", "staff@meedee.co")
+    private val branch = KioskBranch("b-1", "พระราม 9", "MeeD Cafe")
+
+    private fun terminal(id: String, isPaired: Boolean = false, assignedToMe: Boolean = false, isThisDevice: Boolean = false) =
+        KioskTerminalOption(id, id.uppercase(), id, isPaired, if (isPaired) "Tab" else null, assignedToMe, isThisDevice)
+
+    /** Signed in and on the terminal step, with the server answering [lists] in turn. */
+    private fun onTerminalStep(vararg lists: List<KioskTerminalOption>): SetupViewModel {
+        coEvery { auth.staffLogin(any(), any()) } returns AppResult.Success(staff)
+        coEvery { auth.kioskAccess(staff) } returns AppResult.Success(KioskAccess(listOf(branch), deniedByPermission = false))
+        coEvery { auth.kioskTerminals(staff, "b-1") } returnsMany lists.map { AppResult.Success(it) }
+        return SetupViewModel(auth).apply {
+            onEvent(SetupEvent.EmailChanged("staff@meedee.co"))
+            onEvent(SetupEvent.PasswordChanged("secret"))
+            onEvent(SetupEvent.Login)
+            onEvent(SetupEvent.ConfirmBranch)
+            onEvent(SetupEvent.DeviceNameChanged("Lobby"))
+        }
+    }
+
+    private val paired = PairedTerminal("t-1", "K1", "Kiosk", "biz-1", "b-1")
+
+    @Test
+    fun `a terminal reserved for the account is picked already`() = runTest {
+        coEvery { auth.pair(any(), any(), any(), any(), any()) } returns AppResult.Success(paired)
+        val viewModel = onTerminalStep(listOf(terminal("mine", assignedToMe = true)))
+
+        assertEquals("mine", viewModel.state.value.selectedTerminalId)
+        assertTrue(viewModel.state.value.hasReservedTerminal)
+        viewModel.onEvent(SetupEvent.Pair)
+
+        coVerify { auth.pair(staff, "b-1", "mine", "Lobby", false) }
+    }
+
+    @Test
+    fun `automatic asks to take a terminal over only when the screen shows that none is free`() = runTest {
+        coEvery { auth.pair(any(), any(), any(), any(), any()) } returns AppResult.Success(paired)
+        val viewModel = onTerminalStep(listOf(terminal("a", isPaired = true), terminal("b", isPaired = true)))
+
+        assertTrue(viewModel.state.value.takesOver)
+        viewModel.onEvent(SetupEvent.Pair)
+
+        coVerify { auth.pair(staff, "b-1", null, "Lobby", true) }
+    }
+
+    @Test
+    fun `nothing is taken over while a terminal is free or already this device's`() = runTest {
+        coEvery { auth.pair(any(), any(), any(), any(), any()) } returns AppResult.Success(paired)
+
+        listOf(terminal("free"), terminal("own", isPaired = true, isThisDevice = true)).forEach { available ->
+            val viewModel = onTerminalStep(listOf(terminal("busy", isPaired = true), available))
+            assertFalse(viewModel.state.value.takesOver)
+            viewModel.onEvent(SetupEvent.Pair)
+        }
+
+        coVerify(exactly = 2) { auth.pair(staff, "b-1", null, "Lobby", false) }
+    }
+
+    @Test
+    fun `when the last free terminal goes, the list reloads and warns before a second try takes one over`() = runTest {
+        coEvery { auth.pair(any(), any(), any(), any(), false) } returns AppResult.Failure(AppError.NoKioskTerminal)
+        coEvery { auth.pair(any(), any(), any(), any(), true) } returns AppResult.Success(paired)
+        val viewModel = onTerminalStep(listOf(terminal("a")), listOf(terminal("a", isPaired = true)))
+
+        viewModel.onEvent(SetupEvent.Pair)
+
+        assertTrue(viewModel.state.value.takesOver)
+        assertNull(viewModel.state.value.error)
+
+        viewModel.onEvent(SetupEvent.Pair)
+
+        coVerify(exactly = 1) { auth.pair(staff, "b-1", null, "Lobby", true) }
+    }
+
+    @Test
+    fun `a refused takeover keeps its error`() = runTest {
+        coEvery { auth.pair(any(), any(), any(), any(), any()) } returns AppResult.Failure(AppError.NoKioskTerminal)
+        val busy = listOf(terminal("a", isPaired = true))
+        val viewModel = onTerminalStep(busy, busy)
+
+        viewModel.onEvent(SetupEvent.Pair)
+
+        assertEquals(AppError.NoKioskTerminal, viewModel.state.value.error)
+    }
+
+    @Test
+    fun `a terminal taken meanwhile reloads the list and says why`() = runTest {
+        coEvery { auth.pair(any(), any(), any(), any(), any()) } returns AppResult.Failure(AppError.TerminalTaken)
+        val viewModel = onTerminalStep(listOf(terminal("a"), terminal("b")), listOf(terminal("a", isPaired = true), terminal("b")))
+        viewModel.onEvent(SetupEvent.SelectTerminal("a"))
+
+        viewModel.onEvent(SetupEvent.Pair)
+
+        val state = viewModel.state.value
+        assertEquals(AppError.TerminalTaken, state.error)
+        assertEquals(null, state.selectedTerminalId)
+        assertFalse(state.terminals.first { it.id == "a" }.isAvailable)
+    }
+
+    @Test
+    fun `setup shown again after pairing starts from an empty sign-in`() = runTest {
+        coEvery { auth.pair(any(), any(), any(), any(), any()) } returns AppResult.Success(paired)
+        val viewModel = onTerminalStep(listOf(terminal("a")))
+        viewModel.onEvent(SetupEvent.Pair)
+
+        viewModel.onEvent(SetupEvent.Shown)
+
+        val state = viewModel.state.value
+        assertEquals(SetupStep.LOGIN, state.step)
+        assertEquals("", state.email)
+        assertTrue(state.terminals.isEmpty())
+    }
+
+    @Test
+    fun `the screen coming back in the middle of setup changes nothing`() = runTest {
+        val viewModel = onTerminalStep(listOf(terminal("a")))
+
+        viewModel.onEvent(SetupEvent.Shown)
+
+        assertEquals(SetupStep.TERMINAL, viewModel.state.value.step)
     }
 
     @Test

@@ -48,6 +48,9 @@ object ApiErrorMapper {
             "ORDER_ALREADY_PAID" -> AppError.AlreadyPaid
             "ORDER_ALREADY_SENT_TO_KITCHEN", "ORDER_PAY_AT_COUNTER" -> AppError.OrderInKitchen
             "NO_KIOSK_TERMINAL_AVAILABLE" -> AppError.NoKioskTerminal
+            "TERMINAL_CONFLICT" -> AppError.TerminalTaken
+            "TERMINAL_RESERVED" -> AppError.TerminalReserved
+            "STAFF_TERMINAL_ASSIGNED" -> AppError.AssignedElsewhere
             "INVALID_PIN" -> AppError.InvalidPin
             "WEAK_PIN" -> AppError.WeakPin
             "PIN_ATTEMPTS_EXCEEDED" -> AppError.TooManyPinAttempts

@@ -8,6 +8,8 @@ import com.pos.kiosk.data.remote.KioskApi
 import com.pos.kiosk.data.repository.AuthRepositoryImpl
 import com.pos.kiosk.data.repository.MemberRepositoryImpl
 import com.pos.kiosk.domain.model.StaffSession
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import com.pos.kiosk.data.repository.OrderRepositoryImpl
 import com.pos.kiosk.domain.model.OrderType
@@ -152,6 +154,61 @@ class KioskApiTest {
         assertEquals("https://cdn/branch.jpg", branches.getValue("b-1").imageUrl)
         assertEquals("https://cdn/logo.png", branches.getValue("b-2").imageUrl)
         assertEquals(null, branches.getValue("b-3").imageUrl)
+    }
+
+    @Test
+    fun `listing and pairing send this device's id, and takeover only when asked`() = runTest {
+        val store = mockk<KioskCredentialStore>(relaxed = true)
+        coEvery { store.deviceInstallId() } returns "device-1"
+        val retrofit = Retrofit.Builder()
+            .baseUrl(server.url("/"))
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+        val repository = AuthRepositoryImpl(retrofit.create(AuthApi::class.java), api, store, json)
+        val staff = StaffSession("staff-token", "staff@meedee.co")
+        server.enqueue(
+            MockResponse().setBody(
+                """{"success":true,"data":[{"terminal_id":"t-1","terminal_code":"K1","terminal_name":"Kiosk","is_paired":true,
+                   "device_name":"Tab","assigned_to_me":false,"is_this_device":true}]}""",
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"success":false,"code":"TERMINAL_RESERVED","message":"x"}"""))
+
+        val terminals = (repository.kioskTerminals(staff, "b-1") as AppResult.Success).data
+        val result = repository.pair(staff, "b-1", null, "Lobby", allowTakeover = true)
+
+        assertTrue(terminals.single().isThisDevice && terminals.single().isAvailable)
+        assertEquals("/api/v1/kiosk/pairing/terminals?branch_id=b-1&device_install_id=device-1", server.takeRequest().path)
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"allow_takeover\":true"))
+        assertEquals(AppResult.Failure(AppError.TerminalReserved), result)
+    }
+
+    @Test
+    fun `unpair tells the server while the pairing is still stored, then forgets it`() = runTest {
+        val store = mockk<KioskCredentialStore>(relaxed = true)
+        var requestsSentBeforeClear = -1
+        coEvery { store.clear() } answers { requestsSentBeforeClear = server.requestCount }
+        server.enqueue(MockResponse().setBody("""{"success":true,"data":{"released":true}}"""))
+
+        AuthRepositoryImpl(mockk(), api, store, json).unpair()
+
+        val recorded = server.takeRequest()
+        assertEquals("POST", recorded.method)
+        assertEquals("/api/v1/kiosk/unpair", recorded.path)
+        assertEquals(1, requestsSentBeforeClear)
+    }
+
+    @Test
+    fun `unpair forgets the pairing even when the server refuses or cannot be reached`() = runTest {
+        val store = mockk<KioskCredentialStore>(relaxed = true)
+        val repository = AuthRepositoryImpl(mockk(), api, store, json)
+        server.enqueue(MockResponse().setResponseCode(404))
+
+        repository.unpair()
+        server.shutdown()
+        repository.unpair()
+
+        coVerify(exactly = 2) { store.clear() }
     }
 
     @Test

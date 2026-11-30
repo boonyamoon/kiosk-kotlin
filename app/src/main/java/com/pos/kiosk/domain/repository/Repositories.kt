@@ -25,11 +25,23 @@ interface AuthRepository {
     suspend fun staffLogin(email: String, password: String): AppResult<StaffSession>
     suspend fun kioskAccess(staff: StaffSession): AppResult<KioskAccess>
     suspend fun kioskTerminals(staff: StaffSession, branchId: String): AppResult<List<KioskTerminalOption>>
-    /** Pairs this device and persists the kiosk token on success. */
-    suspend fun pair(staff: StaffSession, branchId: String, terminalId: String?, deviceName: String): AppResult<PairedTerminal>
+    /**
+     * Pairs this device and persists the kiosk token on success. With no [terminalId] the server picks; only with
+     * [allowTakeover] may it pick one that another device is on, when none is free.
+     */
+    suspend fun pair(
+        staff: StaffSession,
+        branchId: String,
+        terminalId: String?,
+        deviceName: String,
+        allowTakeover: Boolean,
+    ): AppResult<PairedTerminal>
     suspend fun pairedTerminal(): PairedTerminal?
     suspend fun tokenLifetime(): TokenLifetime?
     suspend fun refreshToken(): AppResult<Unit>
+    /** Staff unpair: frees the terminal on the server, then forgets the pairing even if the server can't be reached. */
+    suspend fun unpair()
+    /** Drops the stored pairing only — for when the server has already revoked it. */
     suspend fun forgetPairing()
     /** Opens the hidden staff menu with a staff PIN; returns the staff member's name. */
     suspend fun unlockAdmin(pin: String): AppResult<String>

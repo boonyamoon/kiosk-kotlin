@@ -122,7 +122,7 @@ class AdminViewModel @Inject constructor(
                 }
             }
             AdminEvent.Unpair -> busy {
-                auth.forgetPairing()
+                auth.unpair()
                 _effects.send(AdminEffect.Unpaired)
             }
             AdminEvent.AllowUsbPrinter -> if (_state.value.authenticated && _state.value.canAskForUsbPermission) {

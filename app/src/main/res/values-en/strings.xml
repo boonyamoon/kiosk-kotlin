@@ -29,6 +29,14 @@
     <string name="setup_choose_terminal">Choose kiosk terminal</string>
     <string name="setup_terminal_auto">Use any free terminal</string>
     <string name="setup_terminal_paired">Paired with %1$s</string>
+    <string name="setup_terminal_free">Available</string>
+    <string name="setup_terminal_assigned">Assigned to this account</string>
+    <string name="setup_terminal_this_device">Paired with this device</string>
+    <string name="setup_terminal_taken">Paired with another device</string>
+    <string name="setup_all_taken">No terminal is free. The one idle the longest will be used, and the kiosk on it will be unpaired.</string>
+    <string name="error_terminal_taken">That terminal has just been paired with another device. Please choose again.</string>
+    <string name="error_terminal_reserved">That terminal is assigned to another account.</string>
+    <string name="error_terminal_assigned">This account is assigned to a different terminal.</string>
     <string name="setup_device_name">Device name</string>
     <string name="setup_pair">Pair device</string>
     <string name="setup_no_terminal">This branch has no free kiosk terminal. Create a KIOSK terminal in back office first.</string>

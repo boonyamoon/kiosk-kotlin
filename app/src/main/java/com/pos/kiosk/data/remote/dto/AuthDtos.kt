@@ -50,6 +50,8 @@ data class KioskTerminalDto(
     @SerialName("terminal_name") val terminalName: String,
     @SerialName("is_paired") val isPaired: Boolean,
     @SerialName("device_name") val deviceName: String? = null,
+    @SerialName("assigned_to_me") val assignedToMe: Boolean = false,
+    @SerialName("is_this_device") val isThisDevice: Boolean = false,
 )
 
 @Serializable
@@ -59,6 +61,8 @@ data class PairRequestDto(
     @SerialName("device_name") val deviceName: String,
     @SerialName("app_version") val appVersion: String,
     @SerialName("terminal_id") val terminalId: String? = null,
+    /** With no terminal free, take the one idle the longest from its device. Only sent when the screen said so. */
+    @SerialName("allow_takeover") val allowTakeover: Boolean = false,
 )
 
 @Serializable
@@ -77,3 +81,7 @@ data class TokenRefreshDto(
     @SerialName("kiosk_token") val kioskToken: String,
     @SerialName("kiosk_token_expires_at") val kioskTokenExpiresAt: String,
 )
+
+/** `released` is false when the server left the terminal paired (a shared terminal). */
+@Serializable
+data class UnpairDto(val released: Boolean = false)

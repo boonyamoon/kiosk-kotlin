@@ -35,6 +35,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +73,7 @@ import com.pos.kiosk.domain.model.KioskBranch
 @Composable
 fun SetupRoute(onPaired: () -> Unit, viewModel: SetupViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.onEvent(SetupEvent.Shown) }
     ObserveAsEvents(viewModel.effects) { effect -> if (effect == SetupEffect.Paired) onPaired() }
     SetupScreen(state, viewModel::onEvent)
 }
@@ -368,12 +370,28 @@ private fun TerminalStep(state: SetupUiState, onEvent: (SetupEvent) -> Unit) {
     if (state.terminals.isEmpty()) {
         Text(stringResource(R.string.setup_no_terminal), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
     }
-    TerminalOption(stringResource(R.string.setup_terminal_auto), null, state.selectedTerminalId == null) { onEvent(SetupEvent.SelectTerminal(null)) }
+    if (!state.hasReservedTerminal) {
+        TerminalOption(
+            title = stringResource(R.string.setup_terminal_auto),
+            subtitle = if (state.takesOver) stringResource(R.string.setup_all_taken) else null,
+            selected = state.selectedTerminalId == null,
+            subtitleColor = MeedColors.Warning,
+        ) { onEvent(SetupEvent.SelectTerminal(null)) }
+    }
     state.terminals.forEach { terminal ->
-        val subtitle = terminal.pairedDeviceName?.takeIf { terminal.isPaired }?.let { stringResource(R.string.setup_terminal_paired, it) }
-        TerminalOption("${terminal.name} (${terminal.code})", subtitle, state.selectedTerminalId == terminal.id) {
-            onEvent(SetupEvent.SelectTerminal(terminal.id))
+        val subtitle = when {
+            terminal.assignedToMe -> stringResource(R.string.setup_terminal_assigned)
+            !terminal.isPaired -> stringResource(R.string.setup_terminal_free)
+            terminal.isThisDevice -> stringResource(R.string.setup_terminal_this_device)
+            else -> terminal.pairedDeviceName?.let { stringResource(R.string.setup_terminal_paired, it) }
+                ?: stringResource(R.string.setup_terminal_taken)
         }
+        TerminalOption(
+            title = "${terminal.name} (${terminal.code})",
+            subtitle = subtitle,
+            selected = state.selectedTerminalId == terminal.id,
+            enabled = terminal.isAvailable,
+        ) { onEvent(SetupEvent.SelectTerminal(terminal.id)) }
     }
     MeedTextField(
         value = state.deviceName,
@@ -387,12 +405,23 @@ private fun TerminalStep(state: SetupUiState, onEvent: (SetupEvent) -> Unit) {
 }
 
 @Composable
-private fun TerminalOption(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = selected, onClick = onClick, colors = RadioButtonDefaults.colors(selectedColor = MeedColors.Orange))
+private fun TerminalOption(
+    title: String,
+    subtitle: String?,
+    selected: Boolean,
+    enabled: Boolean = true,
+    subtitleColor: Color = MeedColors.Placeholder,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick, enabled = enabled, colors = RadioButtonDefaults.colors(selectedColor = MeedColors.Orange))
         Column {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MeedColors.Placeholder) }
+            // Greyed, but the line under it stays readable: it says why this one can't be chosen.
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) Color.Unspecified else MeedColors.Placeholder)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = subtitleColor) }
         }
     }
 }

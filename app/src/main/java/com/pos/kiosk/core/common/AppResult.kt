@@ -22,6 +22,12 @@ sealed interface AppError {
     data object AlreadyPaid : AppError
     data object OrderInKitchen : AppError
     data object NoKioskTerminal : AppError
+    /** Pairing: another device got the chosen terminal first. */
+    data object TerminalTaken : AppError
+    /** Pairing: the terminal is assigned to another account. */
+    data object TerminalReserved : AppError
+    /** Pairing: this account is assigned to a different terminal. */
+    data object AssignedElsewhere : AppError
     data object PrinterUnavailable : AppError
 
     /** A built-in printer reported it: unlike a LAN printer, it can tell the kiosk why nothing came out. */

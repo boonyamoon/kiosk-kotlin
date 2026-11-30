@@ -23,7 +23,14 @@ data class KioskTerminalOption(
     val name: String,
     val isPaired: Boolean,
     val pairedDeviceName: String?,
-)
+    /** Reserved for the account pairing: the only terminal it may use in this branch. */
+    val assignedToMe: Boolean = false,
+    /** The server already has this device on it. */
+    val isThisDevice: Boolean = false,
+) {
+    /** Can be chosen: free, or this device's already. Another device's terminal is only reached through "automatic". */
+    val isAvailable: Boolean get() = !isPaired || isThisDevice
+}
 
 data class PairedTerminal(
     val terminalId: String,
