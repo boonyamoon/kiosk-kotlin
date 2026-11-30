@@ -48,17 +48,22 @@ class KioskCredentialStore @Inject constructor(
 
     @Volatile
     private var snapshot: Snapshot? = null
-    private val loadLock = Mutex()
+
+    /** Held by every read from disk and every write, so memory and disk change together, one caller at a time. */
+    private val lock = Mutex()
 
     val cachedToken: String?
         get() = snapshot?.credentials?.token
 
     suspend fun load(): KioskCredentials? {
         snapshot?.let { return it.credentials }
-        return loadLock.withLock {
-            snapshot?.let { return@withLock it.credentials }
-            withContext(Dispatchers.IO) { readFromDisk() }.also { snapshot = Snapshot(it) }
-        }
+        return lock.withLock { current() }
+    }
+
+    /** Call with [lock] held. */
+    private suspend fun current(): KioskCredentials? {
+        snapshot?.let { return it.credentials }
+        return withContext(Dispatchers.IO) { readFromDisk() }.also { snapshot = Snapshot(it) }
     }
 
     private suspend fun readFromDisk(): KioskCredentials? {
@@ -76,7 +81,18 @@ class KioskCredentialStore @Inject constructor(
         )
     }
 
-    suspend fun save(credentials: KioskCredentials) {
+    suspend fun save(credentials: KioskCredentials) = lock.withLock { write(credentials) }
+
+    /**
+     * Saves [credentials] only while [expectedToken] is still the stored one: a token refresh that was in flight when
+     * the kiosk was unpaired (or paired anew) must not bring the old pairing back.
+     */
+    suspend fun replace(expectedToken: String, credentials: KioskCredentials) = lock.withLock {
+        if (current()?.token == expectedToken) write(credentials)
+    }
+
+    /** Call with [lock] held. */
+    private suspend fun write(credentials: KioskCredentials) {
         withContext(Dispatchers.IO) {
             val encrypted = cipher.encrypt(credentials.token)
             context.kioskDataStore.edit { prefs ->
@@ -89,12 +105,12 @@ class KioskCredentialStore @Inject constructor(
                 prefs[BUSINESS_ID] = credentials.businessId
                 prefs[BRANCH_ID] = credentials.branchId
             }
+            snapshot = Snapshot(credentials)
         }
-        snapshot = Snapshot(credentials)
     }
 
     /** Keeps the device install id: re-pairing the same tablet should find its old terminal. */
-    suspend fun clear() {
+    suspend fun clear() = lock.withLock {
         context.kioskDataStore.edit { prefs ->
             val deviceId = prefs[DEVICE_INSTALL_ID]
             prefs.clear()

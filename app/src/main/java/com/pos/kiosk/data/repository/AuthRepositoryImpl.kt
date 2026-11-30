@@ -125,8 +125,9 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun refreshToken(): AppResult<Unit> {
         val current = credentialStore.load() ?: return AppResult.Failure(AppError.TerminalRevoked)
         return apiCall(json) { kioskApi.refreshToken() }.map { refreshed ->
-            credentialStore.save(
-                current.copy(
+            credentialStore.replace(
+                expectedToken = current.token,
+                credentials = current.copy(
                     token = refreshed.kioskToken,
                     tokenExpiresAtMillis = parseIsoMillis(refreshed.kioskTokenExpiresAt),
                     tokenIssuedAtMillis = System.currentTimeMillis(),
