@@ -133,15 +133,20 @@ fun KioskButton(
 }
 
 @Composable
-fun KioskOutlinedButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val primary = MaterialTheme.colorScheme.primary
+fun KioskOutlinedButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    color: Color = MaterialTheme.colorScheme.primary,
+) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 72.dp),
         shape = CircleShape,
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = primary),
-        border = BorderStroke(1.5.dp, primary.copy(alpha = if (enabled) 1f else 0.3f)),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = color),
+        border = BorderStroke(1.5.dp, color.copy(alpha = if (enabled) 1f else 0.3f)),
         contentPadding = PaddingValues(horizontal = 28.dp),
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)

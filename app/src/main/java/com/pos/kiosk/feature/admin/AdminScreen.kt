@@ -131,7 +131,13 @@ fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, lockActions:
                         onOpenSetup = lockActions.onOpenSetup,
                         onRelease = { confirmRelease = true },
                     )
-                    KioskOutlinedButton(stringResource(R.string.admin_unpair), { confirmUnpair = true }, Modifier.fillMaxWidth(), enabled = !state.busy)
+                    KioskOutlinedButton(
+                        stringResource(R.string.admin_unpair),
+                        { confirmUnpair = true },
+                        Modifier.fillMaxWidth(),
+                        enabled = !state.busy,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                     state.messageRes?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.secondary) }
                     state.error?.let { FormErrorLine(stringResource(it.messageRes())) }
                 }
