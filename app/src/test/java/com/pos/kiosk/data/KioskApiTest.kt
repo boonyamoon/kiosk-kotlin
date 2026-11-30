@@ -227,6 +227,43 @@ class KioskApiTest {
     }
 
     @Test
+    fun `a sign-in answered by something else is an error, not a crash`() = runTest {
+        val retrofit = Retrofit.Builder()
+            .baseUrl(server.url("/"))
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+        val repository = AuthRepositoryImpl(retrofit.create(AuthApi::class.java), api, mockk(), json)
+        server.enqueue(MockResponse().setBody("<html>Sign in to the Wi-Fi</html>"))
+
+        val result = repository.staffLogin("staff@meedee.co", "secret")
+
+        assertTrue((result as AppResult.Failure).error is AppError.Server)
+    }
+
+    @Test
+    fun `a pairing that can't be stored is an error, not a crash`() = runTest {
+        val store = mockk<KioskCredentialStore> {
+            coEvery { deviceInstallId() } returns "device-1"
+            coEvery { save(any()) } throws IllegalStateException("keystore is broken")
+        }
+        val retrofit = Retrofit.Builder()
+            .baseUrl(server.url("/"))
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+        val repository = AuthRepositoryImpl(retrofit.create(AuthApi::class.java), api, store, json)
+        server.enqueue(
+            MockResponse().setBody(
+                """{"success":true,"data":{"kiosk_token":"t","kiosk_token_expires_at":"2027-01-01T00:00:00Z","terminal_id":"t-1",
+                   "terminal_code":"K1","terminal_name":"Kiosk","business_id":"biz-1","branch_id":"b-1"}}""",
+            ),
+        )
+
+        val result = repository.pair(StaffSession("staff-token", "staff@meedee.co"), "b-1", null, "Lobby", allowTakeover = false)
+
+        assertTrue((result as AppResult.Failure).error is AppError.Server)
+    }
+
+    @Test
     fun `a dropped connection maps to Network`() = runTest {
         server.shutdown()
         assertEquals(AppResult.Failure(AppError.Network), OrderRepositoryImpl(api, json).receipt("o-1"))

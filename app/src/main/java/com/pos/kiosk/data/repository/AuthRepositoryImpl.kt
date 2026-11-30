@@ -44,6 +44,9 @@ class AuthRepositoryImpl @Inject constructor(
         AppResult.Failure(if (e.code() == 401 || e.code() == 400) AppError.InvalidCredentials else AppError.Server(null, e.message()))
     } catch (e: IOException) {
         AppResult.Failure(AppError.Network)
+    } catch (e: Exception) {
+        // A 200 that isn't ours (a captive portal's page, say) fails to parse.
+        AppResult.Failure(AppError.Server(null, e.message))
     }
 
     override suspend fun kioskAccess(staff: StaffSession): AppResult<KioskAccess> =
@@ -86,7 +89,7 @@ class AuthRepositoryImpl @Inject constructor(
         terminalId: String?,
         deviceName: String,
         allowTakeover: Boolean,
-    ): AppResult<PairedTerminal> {
+    ): AppResult<PairedTerminal> = reportingStorageErrors {
         val request = PairRequestDto(
             branchId = branchId,
             deviceInstallId = credentialStore.deviceInstallId(),
@@ -122,7 +125,7 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun tokenLifetime(): TokenLifetime? =
         credentialStore.load()?.let { TokenLifetime(it.tokenIssuedAtMillis, it.tokenExpiresAtMillis) }
 
-    override suspend fun refreshToken(): AppResult<Unit> {
+    override suspend fun refreshToken(): AppResult<Unit> = reportingStorageErrors {
         val current = credentialStore.load() ?: return AppResult.Failure(AppError.TerminalRevoked)
         return apiCall(json) { kioskApi.refreshToken() }.map { refreshed ->
             credentialStore.replace(
@@ -147,6 +150,15 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun unlockAdmin(pin: String): AppResult<String> =
         apiCall(json) { kioskApi.unlockAdmin(AdminUnlockRequestDto(pin)) }.map { it.staffName }
+
+    /** The credential store can fail (full disk, a broken Keystore): report that rather than crash the kiosk. */
+    private inline fun <T> reportingStorageErrors(block: () -> AppResult<T>): AppResult<T> = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        AppResult.Failure(AppError.Server(null, e.message))
+    }
 
     private fun StaffSession.bearer() = "Bearer $accessToken"
 }

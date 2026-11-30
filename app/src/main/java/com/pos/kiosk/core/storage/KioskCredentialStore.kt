@@ -2,8 +2,10 @@ package com.pos.kiosk.core.storage
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -13,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,7 +31,11 @@ data class KioskCredentials(
     val branchId: String,
 )
 
-private val Context.kioskDataStore: DataStore<Preferences> by preferencesDataStore(name = "kiosk_credentials")
+private val Context.kioskDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "kiosk_credentials",
+    // A damaged file reads as "not paired" (staff set the kiosk up again) instead of failing every start.
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 /**
  * The only persisted secret is the kiosk token (encrypted with [TokenCipher]); staff tokens are
@@ -63,21 +70,31 @@ class KioskCredentialStore @Inject constructor(
     /** Call with [lock] held. */
     private suspend fun current(): KioskCredentials? {
         snapshot?.let { return it.credentials }
-        return withContext(Dispatchers.IO) { readFromDisk() }.also { snapshot = Snapshot(it) }
+        val read = withContext(Dispatchers.IO) { readFromDisk() } ?: return null
+        snapshot = read
+        return read.credentials
     }
 
-    private suspend fun readFromDisk(): KioskCredentials? {
-        val prefs = context.kioskDataStore.data.first()
-        val token = prefs[TOKEN]?.let(cipher::decrypt) ?: return null
-        return KioskCredentials(
-            token = token,
-            tokenExpiresAtMillis = prefs[EXPIRES_AT] ?: 0L,
-            tokenIssuedAtMillis = prefs[ISSUED_AT] ?: 0L,
-            terminalId = prefs[TERMINAL_ID].orEmpty(),
-            terminalCode = prefs[TERMINAL_CODE].orEmpty(),
-            terminalName = prefs[TERMINAL_NAME].orEmpty(),
-            businessId = prefs[BUSINESS_ID].orEmpty(),
-            branchId = prefs[BRANCH_ID].orEmpty(),
+    /** Null when disk or Keystore trouble stopped the read: that isn't remembered, so the next call tries again. */
+    private suspend fun readFromDisk(): Snapshot? {
+        val prefs = try {
+            context.kioskDataStore.data.first()
+        } catch (_: IOException) {
+            return null
+        }
+        val sealed = prefs[TOKEN] ?: return Snapshot(null)
+        val token = cipher.decrypt(sealed) ?: return null
+        return Snapshot(
+            KioskCredentials(
+                token = token,
+                tokenExpiresAtMillis = prefs[EXPIRES_AT] ?: 0L,
+                tokenIssuedAtMillis = prefs[ISSUED_AT] ?: 0L,
+                terminalId = prefs[TERMINAL_ID].orEmpty(),
+                terminalCode = prefs[TERMINAL_CODE].orEmpty(),
+                terminalName = prefs[TERMINAL_NAME].orEmpty(),
+                businessId = prefs[BUSINESS_ID].orEmpty(),
+                branchId = prefs[BRANCH_ID].orEmpty(),
+            ),
         )
     }
 
@@ -111,10 +128,14 @@ class KioskCredentialStore @Inject constructor(
 
     /** Keeps the device install id: re-pairing the same tablet should find its old terminal. */
     suspend fun clear() = lock.withLock {
-        context.kioskDataStore.edit { prefs ->
-            val deviceId = prefs[DEVICE_INSTALL_ID]
-            prefs.clear()
-            if (deviceId != null) prefs[DEVICE_INSTALL_ID] = deviceId
+        try {
+            context.kioskDataStore.edit { prefs ->
+                val deviceId = prefs[DEVICE_INSTALL_ID]
+                prefs.clear()
+                if (deviceId != null) prefs[DEVICE_INSTALL_ID] = deviceId
+            }
+        } catch (_: IOException) {
+            // Forgotten in memory all the same; the server refuses a stale token, which clears the file again.
         }
         snapshot = Snapshot(null)
     }

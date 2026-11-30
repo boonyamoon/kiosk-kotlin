@@ -40,6 +40,16 @@ class KioskCredentialStoreTest {
     }
 
     @Test
+    fun `a token that can't be decrypted once is tried again`() = runBlocking {
+        store.save(credentials("first"))
+        val flaky = mockk<TokenCipher> { every { decrypt(any()) } returnsMany listOf(null, "first") }
+        val restarted = KioskCredentialStore(context, flaky)
+
+        assertNull(restarted.load())
+        assertEquals(credentials("first"), restarted.load())
+    }
+
+    @Test
     fun `a token refresh that finishes after an unpair does not pair the kiosk again`() = runBlocking {
         store.save(credentials("old"))
         val answer = CompletableDeferred<ApiEnvelope<TokenRefreshDto>>()
