@@ -149,6 +149,30 @@ class PrinterRouterTest {
     }
 
     @Test
+    fun `looking at the built-in printer waits for a job in progress`() = runBlocking {
+        val printing = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val slow = object : BuiltInPrinter by FakeBuiltInPrinter() {
+            override fun print(image: MonochromeImage) {
+                printing.countDown()
+                finish.await()
+            }
+        }
+        val router = router(slow)
+        val job = async(Dispatchers.Default) { router.print(PrinterInfo.BuiltIn("Sunmi", PAPER_58MM_DOTS, PrinterStatus.Ready), image) }
+        printing.await()
+
+        val look = async(Dispatchers.Default) { router.current(assignedLanPrinter = null) }
+        delay(200)
+        val answeredMidJob = look.isCompleted
+        finish.countDown() // before asserting, so a failure can't leave the job (and the test) blocked
+
+        assertFalse(answeredMidJob)
+        assertEquals(AppResult.Success(Unit), job.await())
+        assertTrue(look.await() is PrinterInfo.BuiltIn)
+    }
+
+    @Test
     fun `a USB printer is used when the kiosk has no other, without any setup on the iPad`() = runTest {
         val usb = FakeUsbPrinter(status = PrinterStatus.OutOfPaper)
 

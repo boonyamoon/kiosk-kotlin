@@ -52,8 +52,13 @@ class PrinterRouter @Inject constructor(
 
     suspend fun current(assignedLanPrinter: ReceiptPrinterConfig?): PrinterInfo? {
         if (assignedLanPrinter != null) return PrinterInfo.Lan(assignedLanPrinter)
-        return withContext(Dispatchers.IO) {
-            if (!builtIn.connect()) return@withContext currentUsb()
+        return currentBuiltIn() ?: currentUsb()
+    }
+
+    /** Waits for a job in progress, as with USB: on an old iMin, reading the status uses the port the job is on. */
+    private suspend fun currentBuiltIn(): PrinterInfo.BuiltIn? = builtInLock.withLock {
+        withContext(Dispatchers.IO) {
+            if (!builtIn.connect()) return@withContext null
             var status = builtIn.status()
             // A print service that died is only noticed here; the second connect binds it again.
             if (status == PrinterStatus.Offline && builtIn.connect()) status = builtIn.status()
@@ -72,13 +77,15 @@ class PrinterRouter @Inject constructor(
     suspend fun setUsbPaperWidth(widthDots: Int) = usbPaper.setWidthDots(widthDots)
 
     private suspend fun currentUsb(): PrinterInfo.Usb? = usbLock.withLock {
-        val attached = usb.attached() ?: return null
-        PrinterInfo.Usb(
-            name = attached.name,
-            paperWidthDots = usbPaper.widthDots(),
-            status = if (attached.permitted) usb.status() else PrinterStatus.Offline,
-            permitted = attached.permitted,
-        )
+        withContext(Dispatchers.IO) {
+            val attached = usb.attached() ?: return@withContext null
+            PrinterInfo.Usb(
+                name = attached.name,
+                paperWidthDots = usbPaper.widthDots(),
+                status = if (attached.permitted) usb.status() else PrinterStatus.Offline,
+                permitted = attached.permitted,
+            )
+        }
     }
 
     private suspend fun printOnBuiltIn(image: MonochromeImage, copies: Int): AppResult<Unit> = builtInLock.withLock {

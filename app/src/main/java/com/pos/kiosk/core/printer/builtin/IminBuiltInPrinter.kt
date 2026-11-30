@@ -41,10 +41,18 @@ internal class IminBuiltInPrinter(private val context: Context) : BuiltInPrinter
         connected
     }
 
-    override fun paperWidthDots(): Int = iminPaperWidthDots(helper.printerPaperType)
+    override fun paperWidthDots(): Int = try {
+        iminPaperWidthDots(helper.printerPaperType)
+    } catch (_: RuntimeException) {
+        PAPER_58MM_DOTS // fits either head
+    }
 
     override fun status(): PrinterStatus {
-        val code = helper.printerStatus
+        val code = try {
+            helper.printerStatus
+        } catch (_: RuntimeException) {
+            STATUS_NO_SERVICE
+        }
         if (code == STATUS_NO_SERVICE) connected = false
         return iminStatus(code)
     }
