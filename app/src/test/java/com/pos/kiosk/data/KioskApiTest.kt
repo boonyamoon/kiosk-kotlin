@@ -264,6 +264,13 @@ class KioskApiTest {
     }
 
     @Test
+    fun `a refused products page is an error, not an empty menu`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"success":false,"code":"FEATURE_NOT_AVAILABLE","message":"x"}"""))
+
+        assertEquals(AppResult.Failure(AppError.KioskNotEnabled), MenuRepositoryImpl(api, json).products())
+    }
+
+    @Test
     fun `a dropped connection maps to Network`() = runTest {
         server.shutdown()
         assertEquals(AppResult.Failure(AppError.Network), OrderRepositoryImpl(api, json).receipt("o-1"))

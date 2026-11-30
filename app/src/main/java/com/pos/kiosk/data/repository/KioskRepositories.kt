@@ -1,12 +1,15 @@
 package com.pos.kiosk.data.repository
 
 import android.os.SystemClock
-import com.pos.kiosk.core.common.AppError
+import android.util.Log
 import com.pos.kiosk.core.common.AppResult
 import com.pos.kiosk.core.common.map
 import com.pos.kiosk.core.common.onSuccess
+import com.pos.kiosk.core.network.ApiErrorBody
+import com.pos.kiosk.core.network.ApiErrorMapper
 import com.pos.kiosk.core.network.apiCall
 import com.pos.kiosk.core.network.apiCallNullable
+import com.pos.kiosk.core.network.apiResult
 import com.pos.kiosk.data.remote.KioskApi
 import com.pos.kiosk.data.remote.dto.MemberLookupRequestDto
 import com.pos.kiosk.data.remote.dto.ProductDto
@@ -36,10 +39,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.cancellation.CancellationException
 
 @Singleton
 class ConfigRepositoryImpl @Inject constructor(
@@ -112,22 +113,21 @@ class MenuRepositoryImpl @Inject constructor(
     override suspend fun productDetail(productId: String): AppResult<ProductDetail> =
         apiCall(json) { api.productDetail(productId) }.map { it.toDetail() }
 
-    private suspend fun loadAllProducts(): AppResult<List<Product>> = try {
+    private suspend fun loadAllProducts(): AppResult<List<Product>> = apiResult(json) {
         val all = mutableListOf<ProductDto>()
         var page = 1
+        var hasNext: Boolean
         do {
             val response = api.products(page = page)
+            if (!response.success) {
+                return@apiResult AppResult.Failure(ApiErrorMapper.map(200, ApiErrorBody(response.code, response.message)))
+            }
             all += response.data
-            val hasNext = response.pagination?.hasNextPage == true
+            hasNext = response.pagination?.hasNextPage == true
             page++
         } while (hasNext && page <= MAX_PAGES)
+        if (hasNext) Log.w("KioskMenu", "Menu cut off after ${all.size} products")
         AppResult.Success(all.filter { !it.isHiddenFromMenu }.map { it.toProduct() })
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: IOException) {
-        AppResult.Failure(AppError.Network)
-    } catch (e: Exception) {
-        AppResult.Failure(AppError.Server(null, e.message))
     }
 
     private companion object {

@@ -66,7 +66,7 @@ object ApiErrorMapper {
  * Runs a Retrofit call and maps every failure to an [AppError]. A `success:false` body that
  * still came back 2xx is treated like an error response.
  */
-suspend fun <T> apiCall(json: Json, block: suspend () -> ApiEnvelope<T>): AppResult<T> = try {
+suspend fun <T> apiCall(json: Json, block: suspend () -> ApiEnvelope<T>): AppResult<T> = apiResult(json) {
     val envelope = block()
     val data = envelope.data
     when {
@@ -74,21 +74,18 @@ suspend fun <T> apiCall(json: Json, block: suspend () -> ApiEnvelope<T>): AppRes
         data == null -> AppResult.Failure(AppError.Server(envelope.code, "Empty response"))
         else -> AppResult.Success(data)
     }
-} catch (e: CancellationException) {
-    throw e
-} catch (e: HttpException) {
-    AppResult.Failure(ApiErrorMapper.map(e.code(), parseErrorBody(json, e)))
-} catch (e: IOException) {
-    AppResult.Failure(AppError.Network)
-} catch (e: Exception) {
-    AppResult.Failure(AppError.Server(null, e.message))
 }
 
 /** Same as [apiCall] for endpoints whose `data` may legitimately be null (e.g. member not found). */
-suspend fun <T> apiCallNullable(json: Json, block: suspend () -> ApiEnvelope<T>): AppResult<T?> = try {
+suspend fun <T> apiCallNullable(json: Json, block: suspend () -> ApiEnvelope<T>): AppResult<T?> = apiResult(json) {
     val envelope = block()
     if (envelope.success) AppResult.Success(envelope.data)
     else AppResult.Failure(ApiErrorMapper.map(200, ApiErrorBody(envelope.code, envelope.message)))
+}
+
+/** Runs [block], turning whatever the network, the server or parsing throws into an [AppError]. */
+suspend fun <T> apiResult(json: Json, block: suspend () -> AppResult<T>): AppResult<T> = try {
+    block()
 } catch (e: CancellationException) {
     throw e
 } catch (e: HttpException) {

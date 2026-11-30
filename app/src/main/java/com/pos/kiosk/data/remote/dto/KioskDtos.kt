@@ -115,6 +115,8 @@ data class ProductPageDto(
     val success: Boolean = true,
     val data: List<ProductDto> = emptyList(),
     val pagination: PaginationDto? = null,
+    val code: String? = null,
+    val message: String? = null,
 )
 
 @Serializable
