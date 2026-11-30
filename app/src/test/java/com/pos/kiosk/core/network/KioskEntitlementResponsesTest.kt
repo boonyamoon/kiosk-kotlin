@@ -11,6 +11,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -19,7 +20,7 @@ class KioskEntitlementResponsesTest {
     private val server = MockWebServer()
     private val events = mockk<KioskSessionEvents>(relaxed = true)
     private val credentials = mockk<KioskCredentialStore> { every { cachedToken } returns "kiosk-token" }
-    private val client = OkHttpClient.Builder().addInterceptor(KioskAuthInterceptor(credentials, events)).build()
+    private val client by lazy { OkHttpClient.Builder().addInterceptor(KioskAuthInterceptor(credentials, events, server.url("/"))).build() }
 
     @Before
     fun setUp() = server.start()
@@ -45,6 +46,19 @@ class KioskEntitlementResponsesTest {
         call(401, """{"success":false,"code":"KIOSK_TERMINAL_REVOKED","message":"no longer paired"}""")
 
         verify { events.emit(KioskSessionEvent.REVOKED) }
+    }
+
+    @Test
+    fun `the kiosk token never goes to another server`() {
+        val elsewhere = MockWebServer().apply {
+            enqueue(MockResponse())
+            start()
+        }
+
+        client.newCall(Request.Builder().url(elsewhere.url("/api/v1/kiosk/banner.jpg")).build()).execute().close()
+
+        assertNull(elsewhere.takeRequest().getHeader("Authorization"))
+        elsewhere.shutdown()
     }
 
     @Test
