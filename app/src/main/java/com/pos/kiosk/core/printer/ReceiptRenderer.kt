@@ -81,7 +81,8 @@ class ReceiptRenderer @Inject constructor(@ApplicationContext context: Context) 
             doc.space(6 * s)
             doc.banner(thai.getString(R.string.receipt_unpaid_banner), 34 * s)
         }
-        receipt.queueNumber?.let {
+        // The shop can switch it off, but not on a pay-at-counter slip: it is how the counter finds the order.
+        receipt.queueNumber?.takeIf { settings?.showQueue != false || !receipt.isPaid }?.let {
             doc.space(6 * s)
             doc.text(thai.getString(R.string.receipt_queue), BODY * s, align = center)
             doc.text(it, 96 * s, bold = true, align = center)
