@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.pos.kiosk.core.common.AppError
 import com.pos.kiosk.core.common.AppResult
+import com.pos.kiosk.core.common.ApplicationScope
 import com.pos.kiosk.domain.model.PaymentMethod
 import com.pos.kiosk.domain.model.Receipt
 import com.pos.kiosk.domain.repository.OrderRepository
@@ -13,6 +14,7 @@ import com.pos.kiosk.domain.repository.OrderSessionRepository
 import com.pos.kiosk.domain.usecase.PrintReceiptUseCase
 import com.pos.kiosk.navigation.KioskRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -39,6 +41,7 @@ class SuccessViewModel @Inject constructor(
     private val orders: OrderRepository,
     private val session: OrderSessionRepository,
     private val printReceipt: PrintReceiptUseCase,
+    @param:ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
     private val orderId = savedStateHandle.toRoute<KioskRoute.Success>().orderId
@@ -70,10 +73,14 @@ class SuccessViewModel @Inject constructor(
         startPrint()
     }
 
-    /** A tap while a print is still running is ignored: two sockets to one printer fail or print twice. */
+    /**
+     * A tap while a print is still running is ignored: two sockets to one printer fail or print twice. Runs outside
+     * this screen's lifetime: "done" or the countdown must not cost the customer a receipt that is still loading or
+     * waiting for the printer, least of all the slip they pay with at the counter.
+     */
     private fun startPrint() {
         if (printJob?.isActive == true) return
-        printJob = viewModelScope.launch { print() }
+        printJob = appScope.launch { print() }
     }
 
     fun finish() {
