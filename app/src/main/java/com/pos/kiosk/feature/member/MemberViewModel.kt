@@ -8,6 +8,7 @@ import com.pos.kiosk.domain.model.Member
 import com.pos.kiosk.domain.repository.MemberRepository
 import com.pos.kiosk.domain.repository.OrderSessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,12 +53,13 @@ class MemberViewModel @Inject constructor(
     private val _effects = Channel<MemberEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
+    /** The lookup for the number on screen; anything that changes the number or leaves the screen cancels it. */
+    private var lookupJob: Job? = null
+
     fun onEvent(event: MemberEvent) {
         when (event) {
-            is MemberEvent.Digit -> _state.update {
-                if (it.phone.length >= 10) it else MemberUiState(phone = it.phone + event.digit)
-            }
-            MemberEvent.Backspace -> _state.update { MemberUiState(phone = it.phone.dropLast(1)) }
+            is MemberEvent.Digit -> _state.value.phone.let { if (it.length < 10) edit(it + event.digit) }
+            MemberEvent.Backspace -> edit(_state.value.phone.dropLast(1))
             MemberEvent.Check -> check()
             MemberEvent.ContinueAsMember -> proceed(_state.value.member)
             MemberEvent.ContinueAsGuest -> proceed(null)
@@ -70,7 +72,8 @@ class MemberViewModel @Inject constructor(
             _state.update { it.copy(invalidPhone = true) }
             return
         }
-        viewModelScope.launch {
+        lookupJob?.cancel()
+        lookupJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null, notFound = false, member = null) }
             when (val result = members.lookup(phone)) {
                 is AppResult.Success -> _state.update { it.copy(loading = false, member = result.data, notFound = result.data == null) }
@@ -79,7 +82,14 @@ class MemberViewModel @Inject constructor(
         }
     }
 
+    private fun edit(phone: String) {
+        lookupJob?.cancel()
+        _state.value = MemberUiState(phone = phone)
+    }
+
     private fun proceed(member: Member?) {
+        lookupJob?.cancel()
+        _state.update { it.copy(loading = false) }
         session.setMember(member)
         _effects.trySend(MemberEffect.GoToMenu)
     }

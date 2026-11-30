@@ -8,6 +8,7 @@ import com.pos.kiosk.domain.repository.MemberRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -63,6 +64,36 @@ class MemberViewModelTest {
 
         viewModel.onEvent(MemberEvent.ContinueAsGuest)
         assertNull(session.session.value.member)
+    }
+
+    @Test
+    fun `an answer for a number that has since been edited is ignored`() = runTest {
+        val first = CompletableDeferred<AppResult<Member?>>()
+        coEvery { members.lookup("0812345678") } coAnswers { first.await() }
+        val viewModel = MemberViewModel(members, session)
+        viewModel.type("0812345678")
+        viewModel.onEvent(MemberEvent.Check)
+
+        viewModel.onEvent(MemberEvent.Backspace)
+        first.complete(AppResult.Success(Member("c-1", "สมชาย ก.", 120)))
+
+        assertEquals("081234567", viewModel.state.value.phone)
+        assertNull(viewModel.state.value.member)
+    }
+
+    @Test
+    fun `a customer who skips during a lookup stays a guest`() = runTest {
+        val slow = CompletableDeferred<AppResult<Member?>>()
+        coEvery { members.lookup("0812345678") } coAnswers { slow.await() }
+        val viewModel = MemberViewModel(members, session)
+        viewModel.type("0812345678")
+        viewModel.onEvent(MemberEvent.Check)
+
+        viewModel.onEvent(MemberEvent.ContinueAsGuest)
+        slow.complete(AppResult.Success(Member("c-1", "สมชาย ก.", 120)))
+
+        assertNull(viewModel.state.value.member)
+        assertFalse(viewModel.state.value.loading)
     }
 
     @Test
