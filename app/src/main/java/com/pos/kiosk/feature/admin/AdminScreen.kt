@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -156,16 +155,16 @@ fun AdminScreen(state: AdminUiState, onEvent: (AdminEvent) -> Unit, lockActions:
     }
 
     if (confirmUnpair) {
-        AlertDialog(
-            onDismissRequest = { confirmUnpair = false },
-            text = { Text(stringResource(R.string.admin_unpair_confirm), style = MaterialTheme.typography.titleMedium) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmUnpair = false
-                    onEvent(AdminEvent.Unpair)
-                }) { Text(stringResource(R.string.action_confirm)) }
+        KioskConfirmDialog(
+            title = stringResource(R.string.admin_unpair),
+            message = stringResource(R.string.admin_unpair_confirm),
+            confirmText = stringResource(R.string.action_confirm),
+            onConfirm = {
+                confirmUnpair = false
+                onEvent(AdminEvent.Unpair)
             },
-            dismissButton = { TextButton(onClick = { confirmUnpair = false }) { Text(stringResource(R.string.action_cancel)) } },
+            onDismiss = { confirmUnpair = false },
+            destructive = true,
         )
     }
 }
