@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -75,6 +76,8 @@ fun KioskRoot(
         }
         activity?.let { lockTask.setArmed(armed, it) }
     }
+    // Runs after the composition that removed the NavHost, so nothing on screen still uses these ViewModels.
+    LaunchedEffect(state) { if (state != RootState.Ready) viewModel.closeOrderFlow() }
 
     KioskTheme(brandColor = parseBrandColor(config?.branch?.themeColor)) {
         // testTagsAsResourceId lets UiAutomator (the baseline profile generator) find the few tagged nodes.
@@ -90,7 +93,9 @@ fun KioskRoot(
                             RootState.Loading -> LoadingPanel()
                             RootState.NeedsSetup -> Unit
                             RootState.Ready -> Box(Modifier.fillMaxSize()) {
-                                OrderNavHost(idle, availability, onUnpaired = viewModel::bootstrap)
+                                CompositionLocalProvider(LocalViewModelStoreOwner provides viewModel.orderFlow) {
+                                    OrderNavHost(idle, availability, onUnpaired = viewModel::bootstrap)
+                                }
                                 LockWarning(lockTask, Modifier.align(Alignment.TopEnd).padding(end = 16.dp))
                             }
                             RootState.OutOfService -> OutOfServiceScreen(onRetry = viewModel::bootstrap)

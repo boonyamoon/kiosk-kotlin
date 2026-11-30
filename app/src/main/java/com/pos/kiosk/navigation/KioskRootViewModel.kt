@@ -1,6 +1,8 @@
 package com.pos.kiosk.navigation
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
 import com.pos.kiosk.core.common.AppError
 import com.pos.kiosk.core.network.KioskSessionEvent
@@ -40,6 +42,14 @@ class KioskRootViewModel @Inject constructor(
     sessionEvents: KioskSessionEvents,
 ) : ViewModel() {
 
+    /**
+     * Owns the ordering screens' ViewModels. NavHost alone would keep them in the Activity's store, still running,
+     * after the kiosk leaves the order flow; this one is emptied then, and survives an Activity recreation.
+     */
+    val orderFlow: ViewModelStoreOwner = object : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
+    }
+
     private val _state = MutableStateFlow<RootState>(RootState.Loading)
     val state: StateFlow<RootState> = _state.asStateFlow()
 
@@ -64,6 +74,11 @@ class KioskRootViewModel @Inject constructor(
             }
         }
     }
+
+    /** The order flow is off screen for good: stop whatever its screens were still doing. */
+    fun closeOrderFlow() = orderFlow.viewModelStore.clear()
+
+    override fun onCleared() = closeOrderFlow()
 
     /** A retry while a bootstrap is still running restarts it, so only the newest result can land. */
     fun bootstrap() {
