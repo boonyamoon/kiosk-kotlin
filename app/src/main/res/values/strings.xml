@@ -132,6 +132,10 @@
     <string name="promptpay_new_qr">สร้าง QR ใหม่</string>
     <string name="promptpay_pay_at_counter">จ่ายเงินสดที่เคาน์เตอร์แทน</string>
     <string name="promptpay_cancel_order">ยกเลิกออเดอร์</string>
+    <string name="promptpay_unconfirmed">ยังยืนยันการชำระเงินไม่ได้ ถ้าชำระแล้ว กรุณาแจ้งพนักงานก่อนออกจากหน้านี้</string>
+    <string name="promptpay_order_number">หมายเลขออเดอร์ %1$s</string>
+    <string name="promptpay_check_again">ตรวจสอบอีกครั้ง</string>
+    <string name="promptpay_leave">กลับหน้าแรก</string>
 
     <string name="success_title_paid">ชำระเงินเรียบร้อย</string>
     <string name="success_title_unpaid">ส่งออเดอร์เรียบร้อย</string>

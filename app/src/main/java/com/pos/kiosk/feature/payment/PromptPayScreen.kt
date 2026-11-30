@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,11 +57,23 @@ fun PromptPayRoute(
     }
     // Leaving must go through "cancel order" so the HELD order and QR are released.
     BackHandler(enabled = true) { }
-    PromptPayScreen(state, { secondsLeft }, viewModel::newQr, viewModel::payAtCounter, viewModel::cancelOrder)
+    val actions = remember(viewModel) {
+        PromptPayActions(viewModel::newQr, viewModel::payAtCounter, viewModel::cancelOrder, viewModel::checkAgain, viewModel::leave)
+    }
+    PromptPayScreen(state, { secondsLeft }, actions)
 }
 
+/** What the screen's buttons do. */
+class PromptPayActions(
+    val onNewQr: () -> Unit,
+    val onPayAtCounter: () -> Unit,
+    val onCancel: () -> Unit,
+    val onCheckAgain: () -> Unit,
+    val onLeave: () -> Unit,
+)
+
 @Composable
-fun PromptPayScreen(state: PromptPayUiState, secondsLeft: () -> Long, onNewQr: () -> Unit, onPayAtCounter: () -> Unit, onCancel: () -> Unit) {
+fun PromptPayScreen(state: PromptPayUiState, secondsLeft: () -> Long, actions: PromptPayActions) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         val sideBySide = maxHeight < 760.dp && maxWidth > maxHeight
         val qrSize = minOf(420.dp, if (sideBySide) maxHeight - 32.dp else maxWidth - 32.dp)
@@ -68,13 +81,13 @@ fun PromptPayScreen(state: PromptPayUiState, secondsLeft: () -> Long, onNewQr: (
             Row(horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { QrArea(state, qrSize) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Details(state, secondsLeft, onNewQr, onPayAtCounter, onCancel)
+                    Details(state, secondsLeft, actions)
                 }
             }
         } else {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 QrArea(state, qrSize)
-                Details(state, secondsLeft, onNewQr, onPayAtCounter, onCancel)
+                Details(state, secondsLeft, actions)
             }
         }
     }
@@ -93,7 +106,7 @@ private fun QrArea(state: PromptPayUiState, size: Dp) {
 }
 
 @Composable
-private fun ColumnScope.Details(state: PromptPayUiState, secondsLeft: () -> Long, onNewQr: () -> Unit, onPayAtCounter: () -> Unit, onCancel: () -> Unit) {
+private fun ColumnScope.Details(state: PromptPayUiState, secondsLeft: () -> Long, actions: PromptPayActions) {
     Text(stringResource(R.string.promptpay_title), style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
     if (state.amount > 0) Text(stringResource(R.string.promptpay_amount, formatBahtExact(state.amount)), style = MaterialTheme.typography.displayMedium)
 
@@ -109,16 +122,27 @@ private fun ColumnScope.Details(state: PromptPayUiState, secondsLeft: () -> Long
                 color = MaterialTheme.colorScheme.error,
                 textAlign = TextAlign.Center,
             )
-            KioskButton(stringResource(R.string.promptpay_new_qr), onNewQr, Modifier.fillMaxWidth())
+            KioskButton(stringResource(R.string.promptpay_new_qr), actions.onNewQr, Modifier.fillMaxWidth())
             if (state.payAtCounterAllowed) {
-                KioskOutlinedButton(stringResource(R.string.promptpay_pay_at_counter), onPayAtCounter, Modifier.fillMaxWidth())
+                KioskOutlinedButton(stringResource(R.string.promptpay_pay_at_counter), actions.onPayAtCounter, Modifier.fillMaxWidth())
             }
+        }
+        PromptPayPhase.UNCONFIRMED -> {
+            Text(
+                stringResource(R.string.promptpay_unconfirmed),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+            )
+            state.orderNumber?.let { Text(stringResource(R.string.promptpay_order_number, it), style = MaterialTheme.typography.headlineMedium) }
+            KioskButton(stringResource(R.string.promptpay_check_again), actions.onCheckAgain, Modifier.fillMaxWidth())
+            KioskOutlinedButton(stringResource(R.string.promptpay_leave), actions.onLeave, Modifier.fillMaxWidth())
         }
         PromptPayPhase.CREATING, PromptPayPhase.WORKING -> Unit
     }
 
     if (state.phase == PromptPayPhase.SHOWING || state.phase == PromptPayPhase.EXPIRED) {
-        KioskOutlinedButton(stringResource(R.string.promptpay_cancel_order), onCancel, Modifier.fillMaxWidth())
+        KioskOutlinedButton(stringResource(R.string.promptpay_cancel_order), actions.onCancel, Modifier.fillMaxWidth())
     }
 }
 

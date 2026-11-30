@@ -127,6 +127,10 @@
     <string name="promptpay_new_qr">New QR code</string>
     <string name="promptpay_pay_at_counter">Pay cash at the counter instead</string>
     <string name="promptpay_cancel_order">Cancel order</string>
+    <string name="promptpay_unconfirmed">We couldn\'t confirm your payment. If you have paid, please tell our staff before leaving this screen.</string>
+    <string name="promptpay_order_number">Order %1$s</string>
+    <string name="promptpay_check_again">Check again</string>
+    <string name="promptpay_leave">Back to start</string>
 
     <string name="success_title_paid">Payment complete</string>
     <string name="success_title_unpaid">Order sent</string>

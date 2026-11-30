@@ -85,7 +85,10 @@ data class PromptPayCharge(
     val expiresAtMillis: Long,
 )
 
-data class PaymentState(val paid: Boolean, val orderStatus: String, val paymentStatus: String?)
+data class PaymentState(val paid: Boolean, val orderStatus: String, val paymentStatus: String?) {
+    /** The order is still waiting for its money: neither completed nor cancelled. */
+    val isHeld: Boolean get() = orderStatus == "HELD"
+}
 
 data class Receipt(
     val orderId: String,
