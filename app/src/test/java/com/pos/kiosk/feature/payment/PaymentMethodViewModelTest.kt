@@ -6,10 +6,12 @@ import com.pos.kiosk.data.repository.InMemoryOrderSessionRepository
 import com.pos.kiosk.domain.model.CartItem
 import com.pos.kiosk.domain.model.KioskConfig
 import com.pos.kiosk.domain.model.PaymentMethod
+import com.pos.kiosk.domain.model.PlacedOrder
 import com.pos.kiosk.domain.repository.ConfigRepository
 import com.pos.kiosk.domain.repository.MenuRepository
 import com.pos.kiosk.domain.usecase.PlaceOrderUseCase
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +57,20 @@ class PaymentMethodViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel() = PaymentMethodViewModel(config, session, placeOrder, menu)
+
+    @Test
+    fun `once the order is placed no other method can be chosen while the screen leaves`() = runTest(dispatcher) {
+        coEvery { placeOrder(PaymentMethod.CASH) } returns AppResult.Success(PlacedOrder("o-1", "KS-1", "Q001", 100.0, PaymentMethod.CASH, false))
+        val viewModel = viewModel()
+        viewModel.select(PaymentMethod.CASH)
+        advanceUntilIdle()
+
+        viewModel.select(PaymentMethod.PROMPTPAY)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { placeOrder(PaymentMethod.PROMPTPAY) }
+        assertEquals(PaymentMethod.CASH, viewModel.state.value.placing)
+    }
 
     @Test
     fun `an item switched off since the menu loaded sends the customer back to the cart`() = runTest(dispatcher) {

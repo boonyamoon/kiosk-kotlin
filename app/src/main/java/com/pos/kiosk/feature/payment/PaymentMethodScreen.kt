@@ -1,5 +1,6 @@
 package com.pos.kiosk.feature.payment
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +59,8 @@ fun PaymentMethodRoute(
             PaymentMethodEffect.BackToCart -> onBack()
         }
     }
+    // System Back too, like the hidden back button: leaving would cancel a call the server may already have acted on.
+    BackHandler(enabled = state.placing != null) { }
     PaymentMethodScreen(state, viewModel::select, viewModel::back)
 }
 

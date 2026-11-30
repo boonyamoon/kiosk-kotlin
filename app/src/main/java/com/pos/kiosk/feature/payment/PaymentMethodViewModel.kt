@@ -68,10 +68,9 @@ class PaymentMethodViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(placing = method, error = null) }
             when (val result = placeOrder(method)) {
-                is AppResult.Success -> {
-                    _state.update { it.copy(placing = null) }
-                    _effects.send(PaymentMethodEffect.OrderPlaced(result.data))
-                }
+                // `placing` stays set: the screen is on its way out, and a tap during the transition must not place a
+                // second order with the other method.
+                is AppResult.Success -> _effects.send(PaymentMethodEffect.OrderPlaced(result.data))
                 is AppResult.Failure -> {
                     _state.update { it.copy(placing = null, error = result.error) }
                     // Switched off in pos-web since this screen loaded: reload, so only what is still on stays.
