@@ -95,7 +95,11 @@ fun KioskRoot(
                             }
                             RootState.OutOfService -> OutOfServiceScreen(onRetry = viewModel::bootstrap)
                             RootState.NotEnabled -> OutOfServiceScreen(onRetry = viewModel::bootstrap, detail = R.string.oos_not_enabled)
-                            is RootState.Failed -> ErrorPanel(current.error, onRetry = viewModel::bootstrap)
+                            // E.g. powered on before the router: it must come up without anyone touching it.
+                            is RootState.Failed -> {
+                                AutoRetry(viewModel::bootstrap)
+                                ErrorPanel(current.error, onRetry = viewModel::bootstrap)
+                            }
                         }
                     }
                 }
@@ -107,7 +111,7 @@ fun KioskRoot(
 // Admin and its lock setup guide too: an unlocked admin menu (maybe with the screen lock exited) must not stay
 // open on a public kiosk.
 private val staffRoutes = listOf(KioskRoute.Admin::class, KioskRoute.LockSetup::class)
-private const val OUT_OF_SERVICE_RETRY_MS = 60_000L
+private const val AUTO_RETRY_MS = 60_000L
 
 private val idleWatchedRoutes =
     listOf(KioskRoute.Member::class, KioskRoute.Menu::class, KioskRoute.Cart::class, KioskRoute.Payment::class) + staffRoutes
@@ -196,16 +200,27 @@ private fun NavHostController.goHome() = navigate(KioskRoute.Attract) {
 }
 
 /**
- * Customers read the title and message; [detail] tells staff why (e.g. the plan has no kiosk). It also retries by
- * itself every minute, so a kiosk switched back on (plan, override, terminal) returns without anyone touching it.
+ * Retries every minute while shown, as nobody may be there to tap. A loop, because a retry that fails again within
+ * one frame leaves the same state on screen, and nothing would restart a one-off effect.
+ */
+@Composable
+private fun AutoRetry(onRetry: () -> Unit) {
+    val currentOnRetry by rememberUpdatedState(onRetry)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(AUTO_RETRY_MS)
+            currentOnRetry()
+        }
+    }
+}
+
+/**
+ * Customers read the title and message; [detail] tells staff why (e.g. the plan has no kiosk). It retries by
+ * itself, so a kiosk switched back on (plan, override, terminal) returns without anyone touching it.
  */
 @Composable
 private fun OutOfServiceScreen(onRetry: () -> Unit, @StringRes detail: Int? = null) {
-    val currentOnRetry by rememberUpdatedState(onRetry)
-    LaunchedEffect(Unit) {
-        delay(OUT_OF_SERVICE_RETRY_MS)
-        currentOnRetry()
-    }
+    AutoRetry(onRetry)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.oos_title), style = MaterialTheme.typography.headlineLarge)
