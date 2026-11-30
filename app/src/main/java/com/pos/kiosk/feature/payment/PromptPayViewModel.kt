@@ -9,6 +9,7 @@ import com.pos.kiosk.core.common.AppError
 import com.pos.kiosk.core.common.AppResult
 import com.pos.kiosk.core.common.Clock
 import com.pos.kiosk.core.common.getOrNull
+import com.pos.kiosk.domain.model.PaymentMethod
 import com.pos.kiosk.domain.repository.ConfigRepository
 import com.pos.kiosk.domain.repository.OrderRepository
 import com.pos.kiosk.domain.repository.OrderSessionRepository
@@ -92,7 +93,10 @@ class PromptPayViewModel @Inject constructor(
         if (!_state.value.payAtCounterAllowed) return
         runAction {
             when (val result = orders.payAtCounter(orderId)) {
-                is AppResult.Success -> complete()
+                is AppResult.Success -> {
+                    markPayingAtCounter()
+                    complete()
+                }
                 is AppResult.Failure -> settle(result.error)
             }
         }
@@ -207,6 +211,12 @@ class PromptPayViewModel @Inject constructor(
     private suspend fun backToCart() {
         session.clearCheckout()
         _effects.send(PromptPayEffect.BackToCart)
+    }
+
+    /** Cash is now due: the success screen must say so even before (or without) the receipt. */
+    private fun markPayingAtCounter() {
+        val order = session.session.value.placedOrder?.takeIf { it.orderId == orderId } ?: return
+        session.setPlacedOrder(order.copy(paymentMethod = PaymentMethod.CASH))
     }
 
     private fun showExpired(error: AppError?) {

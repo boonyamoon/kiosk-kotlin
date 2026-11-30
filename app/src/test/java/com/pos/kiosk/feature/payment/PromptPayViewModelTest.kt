@@ -226,6 +226,21 @@ class PromptPayViewModelTest {
         coVerify { payments.cancelPending("order-1") }
     }
 
+    @Test
+    fun `choosing to pay at the counter marks the order as cash`() = promptPayTest {
+        qrExpiresAt(600_000)
+        coEvery { orders.payAtCounter("order-1") } returns AppResult.Success(Unit)
+        val viewModel = viewModel()
+        val effects = effectsOf(viewModel)
+        runCurrent()
+
+        viewModel.payAtCounter()
+        runCurrent()
+
+        assertEquals(listOf(PromptPayEffect.Completed("order-1")), effects)
+        assertEquals(PaymentMethod.CASH, session.session.value.placedOrder?.paymentMethod)
+    }
+
     /** Offline from the start: no QR, and neither cancelling nor asking about the order gets through. */
     private fun offline() {
         coEvery { payments.createPromptPay("order-1") } returns AppResult.Failure(AppError.Network)
