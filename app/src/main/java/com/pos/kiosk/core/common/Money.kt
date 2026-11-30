@@ -6,8 +6,14 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-private val wholeFormat = DecimalFormat("#,##0", DecimalFormatSymbols(Locale.US))
-private val decimalFormat = DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale.US))
+// DecimalFormat isn't thread-safe, and amounts are formatted on the main thread and, for receipts, off it.
+private val wholeFormat = perThread("#,##0")
+private val decimalFormat = perThread("#,##0.00")
+
+private fun perThread(pattern: String): ThreadLocal<DecimalFormat> =
+    ThreadLocal.withInitial { DecimalFormat(pattern, DecimalFormatSymbols(Locale.US)) }
+
+private fun ThreadLocal<DecimalFormat>.format(amount: Number): String = checkNotNull(get()).format(amount)
 
 /** "฿45" for whole amounts, "฿45.50" otherwise. */
 fun formatBaht(amount: Double): String {
