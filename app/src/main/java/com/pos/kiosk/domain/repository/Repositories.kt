@@ -60,6 +60,9 @@ interface MenuRepository {
     suspend fun productDetail(productId: String): AppResult<ProductDetail>
     fun isStale(): Boolean
 
+    /** Forgets everything cached: it belongs to one branch, and the kiosk may be paired to another next. */
+    suspend fun clear()
+
     /**
      * Products that can't be ordered right now. Set by every full product load and replaced by every
      * [refreshAvailability], so it is never older than the last poll (~20 s on the ordering screens).

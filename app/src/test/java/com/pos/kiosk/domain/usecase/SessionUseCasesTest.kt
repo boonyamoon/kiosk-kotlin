@@ -5,6 +5,7 @@ import com.pos.kiosk.core.common.AppResult
 import com.pos.kiosk.domain.model.PairedTerminal
 import com.pos.kiosk.domain.repository.AuthRepository
 import com.pos.kiosk.domain.repository.ConfigRepository
+import com.pos.kiosk.domain.repository.MenuRepository
 import com.pos.kiosk.domain.repository.TokenLifetime
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -47,8 +48,18 @@ class BootstrapKioskUseCaseTest {
     private val auth = mockk<AuthRepository>(relaxUnitFun = true)
     private val refresh = mockk<RefreshKioskTokenUseCase>()
     private val config = mockk<ConfigRepository>()
-    private val bootstrap = BootstrapKioskUseCase(auth, refresh, config)
+    private val menu = mockk<MenuRepository>(relaxUnitFun = true)
+    private val bootstrap = BootstrapKioskUseCase(auth, refresh, config, menu)
     private val terminal = PairedTerminal("t-1", "K01", "Kiosk 1", "biz-1", "branch-1")
+
+    @Test
+    fun `a menu cached for an earlier pairing is dropped`() = runTest {
+        coEvery { auth.pairedTerminal() } returns null
+
+        bootstrap()
+
+        coVerify(exactly = 1) { menu.clear() }
+    }
 
     @Test
     fun `unpaired device goes to setup`() = runTest {

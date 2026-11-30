@@ -5,6 +5,7 @@ import com.pos.kiosk.core.common.AppResult
 import com.pos.kiosk.core.common.Clock
 import com.pos.kiosk.domain.repository.AuthRepository
 import com.pos.kiosk.domain.repository.ConfigRepository
+import com.pos.kiosk.domain.repository.MenuRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
@@ -42,8 +43,11 @@ class BootstrapKioskUseCase @Inject constructor(
     private val auth: AuthRepository,
     private val refreshToken: RefreshKioskTokenUseCase,
     private val configRepository: ConfigRepository,
+    private val menu: MenuRepository,
 ) {
     suspend operator fun invoke(): BootstrapResult {
+        // Start-up, or back from setup or out of service: the kiosk may now belong to another branch.
+        menu.clear()
         auth.pairedTerminal() ?: return BootstrapResult.NeedsSetup
 
         // A network failure here is fine — the current token may still be valid; config decides.

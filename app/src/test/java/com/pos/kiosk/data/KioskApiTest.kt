@@ -7,6 +7,7 @@ import com.pos.kiosk.data.remote.AuthApi
 import com.pos.kiosk.data.remote.KioskApi
 import com.pos.kiosk.data.repository.AuthRepositoryImpl
 import com.pos.kiosk.data.repository.MemberRepositoryImpl
+import com.pos.kiosk.data.repository.MenuRepositoryImpl
 import com.pos.kiosk.domain.model.StaffSession
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -209,6 +210,20 @@ class KioskApiTest {
         repository.unpair()
 
         coVerify(exactly = 2) { store.clear() }
+    }
+
+    @Test
+    fun `a cleared menu is loaded again`() = runTest {
+        repeat(2) { server.enqueue(MockResponse().setBody("""{"success":true,"data":[{"id":"c-$it","category_name":"Drinks"}]}""")) }
+        val menu = MenuRepositoryImpl(api, json)
+        menu.categories()
+        menu.categories()
+        assertEquals(1, server.requestCount)
+
+        menu.clear()
+
+        assertEquals("c-1", (menu.categories() as AppResult.Success).data.single().id)
+        assertTrue(menu.isStale())
     }
 
     @Test

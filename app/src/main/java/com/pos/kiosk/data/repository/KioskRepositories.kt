@@ -86,6 +86,15 @@ class MenuRepositoryImpl @Inject constructor(
     override fun isStale(): Boolean =
         loadedAtElapsed?.let { SystemClock.elapsedRealtime() - it > STALE_AFTER_MS } ?: true
 
+    override suspend fun clear() {
+        categoriesLock.withLock { categories = null }
+        productsLock.withLock {
+            products = null
+            loadedAtElapsed = null
+            _unavailable.value = emptySet()
+        }
+    }
+
     override suspend fun categories(forceRefresh: Boolean): AppResult<List<Category>> = categoriesLock.withLock {
         categories?.takeIf { !forceRefresh }?.let { return AppResult.Success(it) }
         apiCall(json) { api.categories() }.map { list -> list.map { it.toDomain() } }.onSuccess { categories = it }
