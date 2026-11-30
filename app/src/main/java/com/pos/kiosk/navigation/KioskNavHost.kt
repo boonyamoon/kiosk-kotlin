@@ -131,28 +131,28 @@ private fun OrderNavHost(idle: IdleTimeoutController, availability: Availability
 
     NavHost(navController = nav, startDestination = KioskRoute.Attract) {
         composable<KioskRoute.Attract> {
-            AttractRoute(onStart = { nav.navigate(KioskRoute.Member) }, onOpenAdmin = { nav.navigate(KioskRoute.Admin) })
+            AttractRoute(onStart = { nav.push(KioskRoute.Member) }, onOpenAdmin = { nav.push(KioskRoute.Admin) })
         }
         composable<KioskRoute.Member> {
-            MemberRoute(onContinue = { nav.navigate(KioskRoute.Menu) }, onBack = { nav.popBackStack() })
+            MemberRoute(onContinue = { nav.push(KioskRoute.Menu) }, onBack = { nav.backTo(KioskRoute.Attract) })
         }
         composable<KioskRoute.Menu> {
-            MenuRoute(onCheckout = { nav.navigate(KioskRoute.Cart) }, onBack = { nav.popBackStack() })
+            MenuRoute(onCheckout = { nav.push(KioskRoute.Cart) }, onBack = { nav.backTo(KioskRoute.Member) })
         }
         composable<KioskRoute.Cart> {
-            CartRoute(onCheckout = { nav.navigate(KioskRoute.Payment) }, onAddMore = { nav.popBackStack(KioskRoute.Menu, inclusive = false) })
+            CartRoute(onCheckout = { nav.push(KioskRoute.Payment) }, onAddMore = { nav.backTo(KioskRoute.Menu) })
         }
         composable<KioskRoute.Payment> {
             PaymentMethodRoute(
                 onCashPlaced = { orderId -> nav.navigate(KioskRoute.Success(orderId)) { popUpTo(KioskRoute.Attract) } },
                 onPromptPayPlaced = { orderId -> nav.navigate(KioskRoute.PromptPay(orderId)) { popUpTo(KioskRoute.Cart) } },
-                onBack = { nav.popBackStack() },
+                onBack = { nav.backTo(KioskRoute.Cart) },
             )
         }
         composable<KioskRoute.PromptPay> {
             PromptPayRoute(
                 onCompleted = { orderId -> nav.navigate(KioskRoute.Success(orderId)) { popUpTo(KioskRoute.Attract) } },
-                onBackToCart = { nav.popBackStack(KioskRoute.Cart, inclusive = false) },
+                onBackToCart = { nav.backTo(KioskRoute.Cart) },
                 onAbandoned = { nav.goHome() },
             )
         }
@@ -160,10 +160,10 @@ private fun OrderNavHost(idle: IdleTimeoutController, availability: Availability
             SuccessRoute(onDone = { nav.goHome() })
         }
         composable<KioskRoute.Admin> {
-            AdminRoute(onClose = { nav.popBackStack() }, onUnpaired = onUnpaired, onOpenLockSetup = { nav.navigate(KioskRoute.LockSetup) })
+            AdminRoute(onClose = { nav.backTo(KioskRoute.Attract) }, onUnpaired = onUnpaired, onOpenLockSetup = { nav.push(KioskRoute.LockSetup) })
         }
         composable<KioskRoute.LockSetup> {
-            LockSetupRoute(onClose = { nav.popBackStack() })
+            LockSetupRoute(onClose = { nav.backTo(KioskRoute.Admin) })
         }
     }
 
@@ -177,6 +177,17 @@ private fun OrderNavHost(idle: IdleTimeoutController, availability: Availability
         titleRes = if (onAdmin) R.string.idle_admin_title else R.string.idle_title,
         continueRes = if (onAdmin) R.string.idle_admin_continue else R.string.idle_continue,
     )
+}
+
+/** A second tap while the screen is changing must not stack the same screen twice. */
+private fun NavHostController.push(route: KioskRoute) = navigate(route) { launchSingleTop = true }
+
+/**
+ * Back to a named screen, doing nothing when already there. The leaving screen stays tappable while it fades, so a
+ * plain popBackStack() on a second tap would also pop the screen underneath, down to an empty, blank stack.
+ */
+private fun NavHostController.backTo(route: KioskRoute) {
+    popBackStack(route, inclusive = false)
 }
 
 private fun NavHostController.goHome() = navigate(KioskRoute.Attract) {
